@@ -81,6 +81,8 @@ price-monitor signals BTC ETH
 price-monitor precision
 price-monitor allocation --contract BTC_USDT
 price-monitor sizes BTC ETH
+# 也可在计算 sizes 时同步输出同一轮分析的 signals 报告，避免两次抓取导致报告不一致
+price-monitor sizes BTC ETH --signals-file reports/signals.txt
 ```
 
 `precision` 默认读取 `config/symbols.txt`，输出 `data/price_steps.json`；也可使用 `--file`、`--output`。`structure` 支持币种或本地 CSV/JSON/JS 文件。
@@ -186,7 +188,7 @@ python supabase.py --data-file test_order.json
 
 生产工作流首次运行前，需在 Infisical 配置两个 Gate 密钥与 Machine Identity 权限，并在 Supabase 执行上面的订单 SQL；使用自定义表名时，确保该表具备相同列结构及写入权限。离线 Checks 无需真实凭据。
 
-`run.yml` 保留每四小时一次的 UTC 定时和 `main` push 触发；手动执行可选分支。feature 分支 push 不运行真实数据库写入和通知，PR 只运行离线 Checks；合并到 main 或手动执行时才运行完整计算流程。工作顺序为精度更新 → 仓位和信号计算 → 写入 Supabase → Telegram 通知 → 提交生成文件。上传命令为 `python supabase.py --sizes-file reports/sizes.txt --minimal`：没有订单但有时间戳时，清空旧数据并写入一条订单字段为 NULL 的时间戳记录；上传失败时工作流失败并停止后续步骤。每次非空上传先清空目标表，再插入当前报告，重复执行不再追加重复记录。凭据直接使用 Actions 环境变量，不再创建临时 `.env`。部署时需一并提交 `supabase.py`，确保远端 checkout 后可以运行上传脚本。
+`run.yml` 保留每四小时一次的 UTC 定时和 `main` push 触发；手动执行可选分支。feature 分支 push 不运行真实数据库写入和通知，PR 只运行离线 Checks；合并到 main 或手动执行时才运行完整计算流程。工作顺序为精度更新 → 单次分析同步生成 `reports/sizes.txt` 与 `reports/signals.txt`（`price-monitor sizes ... --signals-file reports/signals.txt`；若信号触发但建议仓位不足 1 张合约，会在 stderr 记录跳过原因）→ 写入 Supabase → Telegram 通知 → 提交生成文件。上传命令为 `python supabase.py --sizes-file reports/sizes.txt --minimal`：没有订单但有时间戳时，清空旧数据并写入一条订单字段为 NULL 的时间戳记录；上传失败时工作流失败并停止后续步骤。每次非空上传先清空目标表，再插入当前报告，重复执行不再追加重复记录。凭据直接使用 Actions 环境变量，不再创建临时 `.env`。部署时需一并提交 `supabase.py`，确保远端 checkout 后可以运行上传脚本。
 
 `ci.yml` 在 `main`、`1` 分支及 PR 执行离线测试：
 

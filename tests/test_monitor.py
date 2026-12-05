@@ -193,6 +193,60 @@ class MonitorTests(unittest.TestCase):
         self.assertIs(importlib.import_module("size"), sizing)
         self.assertIs(importlib.import_module("price"), signals)
 
+    def test_sizes_with_signals_file_shares_single_analysis_pass(self):
+        def fake_analyze(asset, swing_length=50):
+            if asset == "SOL":
+                return 50.31, {"weak_type": "low"}, "SOL_REPORT\nopen long FINAL_PRICE = 50.31"
+            return None, {"weak_type": "low"}, f"{asset}_REPORT\n暂无潜在交易机会"
+
+        metadata = {"name": "SOL_USDT", "quanto_multiplier": "1",
+                    "order_price_round": "0.01", "leverage_max": "100"}
+        with tempfile.TemporaryDirectory() as directory:
+            signals_path = Path(directory, "signals.txt")
+            with patch.object(signals, "analyze_details", side_effect=fake_analyze) as analyze_mock, \
+                    patch.object(sizing, "get_contract_info", return_value=metadata), \
+                    patch.object(sizing, "amount", return_value=120), \
+                    contextlib.redirect_stdout(io.StringIO()) as out, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                rc = sizing.main(["BTC", "SOL", "--signals-file", str(signals_path)])
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(analyze_mock.call_count, 2)
+            self.assertEqual(err.getvalue(), "")
+            self.assertIn("none", out.getvalue())
+            self.assertIn("SOL_USDT", out.getvalue())
+            self.assertIn("2 Contracts", out.getvalue())
+            signals_text = signals_path.read_text(encoding="utf-8")
+            self.assertIn("===== BTC =====\nBTC_REPORT\n暂无潜在交易机会", signals_text)
+            self.assertIn("===== SOL =====\nSOL_REPORT\nopen long FINAL_PRICE = 50.31", signals_text)
+
+    def test_zero_contract_size_logs_diagnostic_to_stderr(self):
+        metadata = {"name": "SOL_USDT", "quanto_multiplier": "1",
+                    "order_price_round": "0.01", "leverage_max": "100"}
+        with patch.object(sizing, "_get_price_and_action", return_value=(50.31, "Open Long")), \
+                patch.object(sizing, "get_contract_info", return_value=metadata), \
+                patch.object(sizing, "amount", return_value=40), \
+                contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIsNone(sizing.size("SOL"))
+
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("SOL_USDT", err.getvalue())
+        self.assertIn("计算张数为 0", err.getvalue())
+
+    def test_sizes_error_goes_to_stderr_and_records_signal_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            signals_path = Path(directory, "signals.txt")
+            with patch.object(signals, "analyze_details", side_effect=RuntimeError("boom")), \
+                    contextlib.redirect_stdout(io.StringIO()) as out, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                rc = sizing.main(["SOL", "--signals-file", str(signals_path)])
+
+            self.assertEqual(rc, 1)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn("执行失败: boom", err.getvalue())
+            self.assertIn("===== SOL =====\n处理失败：boom", signals_path.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,8 @@ weak high，weak price = 87.58
 open short FINAL_PRICE = 88.46
 """
 
+from contextlib import redirect_stdout
+from io import StringIO
 import argparse
 import math
 import re
@@ -50,27 +52,36 @@ def price(perf_1m, structure, combined_average):
     return None
 
 
+def analyze_details(base_asset, swing_length=50):
+    """用同一个币种参数获取月度指标与 SMC 结果，返回 (final_price, structure, report_text)。"""
+    base_asset = parse_base_asset(base_asset)
+    buffer = StringIO()
+    with redirect_stdout(buffer):
+        result = get_monthly_metrics(base_asset)
+        perf_1m = result.performance_1m
+        structure = get_structure(base_asset, swing_length)
+        final_price = price(perf_1m, structure, result.combined_average)
+
+        print(f"本次监测到{base_asset}的1个月涨跌幅为：{perf_1m:+.2f}%")
+        print(f"1 个月综合均值（判断阈值）：{result.combined_average:+.2f}%")
+        print(f"当前r值为{structure['ratio'] * 100:+.2f}%")
+        print(
+            f"weak {structure['weak_type']}，"
+            f"weak price = {structure['adjusted_weak_price']:.2f}"
+        )
+        if final_price is None:
+            print("暂无潜在交易机会")
+        else:
+            action = "open short" if str(structure["weak_type"]).lower() == "high" else "open long"
+            print(f"{action} FINAL_PRICE = {final_price:.2f}")
+
+    return final_price, structure, buffer.getvalue().rstrip("\n")
+
+
 def analyze(base_asset, swing_length=50):
     """用同一个币种参数获取月度指标与 SMC 结果并执行判断。"""
-    base_asset = parse_base_asset(base_asset)
-    result = get_monthly_metrics(base_asset)
-    perf_1m = result.performance_1m
-    structure = get_structure(base_asset, swing_length)
-    final_price = price(perf_1m, structure, result.combined_average)
-
-    print(f"本次监测到{base_asset}的1个月涨跌幅为：{perf_1m:+.2f}%")
-    print(f"1 个月综合均值（判断阈值）：{result.combined_average:+.2f}%")
-    print(f"当前r值为{structure['ratio'] * 100:+.2f}%")
-    print(
-        f"weak {structure['weak_type']}，"
-        f"weak price = {structure['adjusted_weak_price']:.2f}"
-    )
-    if final_price is None:
-        print("暂无潜在交易机会")
-    else:
-        action = "open short" if str(structure["weak_type"]).lower() == "high" else "open long"
-        print(f"{action} FINAL_PRICE = {final_price:.2f}")
-
+    final_price, _, report_text = analyze_details(base_asset, swing_length)
+    print(report_text)
     return final_price
 
 
