@@ -1,10 +1,10 @@
 
 🚀 ====== Order Alert ======
 ✨  contract            : BTC_USDT
-💰  activation_price    : 39000.7 USDT
+💰  activation_price    : 39081.9 USDT
 📈  side                : Open Long
 📦  amount              : 37 Contracts
-📦  value               : 147.72 U
+📦  value               : 147.75 U
 🔢  quanto_multiplier   : 0.0001
 🔢  order_price_round   : 0.1
    ======================
@@ -12,10 +12,10 @@
 
 🚀 ====== Order Alert ======
 ✨  contract            : SOL_USDT
-💰  activation_price    : 49.67 USDT
+💰  activation_price    : 49.74 USDT
 📈  side                : Open Long
 📦  amount              : 1 Contracts
-📦  value               : 83.5 U
+📦  value               : 83.51 U
 🔢  quanto_multiplier   : 1
 🔢  order_price_round   : 0.01
    ======================
@@ -23,10 +23,10 @@
 
 🚀 ====== Order Alert ======
 ✨  contract            : XRP_USDT
-💰  activation_price    : 0.6181 USDT
+💰  activation_price    : 0.6189 USDT
 📈  side                : Open Long
 📦  amount              : 13 Contracts
-📦  value               : 83.5 U
+📦  value               : 83.51 U
 🔢  quanto_multiplier   : 10
 🔢  order_price_round   : 0.0001
    ======================
@@ -34,13 +34,13 @@
 
 🚀 ====== Order Alert ======
 ✨  contract            : DOGE_USDT
-💰  activation_price    : 0.03966 USDT
+💰  activation_price    : 0.03974 USDT
 📈  side                : Open Long
-📦  amount              : 163 Contracts
+📦  amount              : 162 Contracts
 📦  value               : 64.74 U
 🔢  quanto_multiplier   : 10
 🔢  order_price_round   : 0.00001
    ======================
 
 
-Timestamp: 1796501487338 
+Timestamp: 1796510228358 
