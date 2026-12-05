@@ -77,14 +77,12 @@ jobs:
           mkdir -p data reports
           price-monitor precision "${symbols[@]}"
 
-          price-monitor sizes "${symbols[@]}" \
+          price-monitor sizes "${symbols[@]}" --signals-file reports/signals.txt \
             | sed '/^[[:space:]]*none[[:space:]]*$/d' \
             | tee reports/sizes.txt
 
           printf '\nTimestamp: %s \n' "$(date +%s%3N)" \
             | tee -a reports/sizes.txt
-
-          price-monitor signals "${symbols[@]}" | tee reports/signals.txt
 
 
       - name: Write calculated sizes to Supabase

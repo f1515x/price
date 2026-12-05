@@ -1,6 +1,8 @@
 from price_monitor.reporting.text import _display_width, _format_order_detail_lines
 
 import argparse
+import sys
+from pathlib import Path
 import requests
 from contextlib import redirect_stdout
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, localcontext
@@ -26,28 +28,19 @@ def get_price_step(contract_name):
     return Decimal(get_contract_info(normalize_contract_name(contract_name))["order_price_round"])
 
 
+def _action_from_structure(final_price, structure):
+    if final_price is None:
+        return None
+    return "Open Short" if str(structure["weak_type"]).lower() == "high" else "Open Long"
+
+
 def _get_price_and_action(contract_name):
     """获取挂单价格以及开仓方向，保证两者来自同一次行情分析。"""
     from price_monitor.strategy import signals as price_module
 
     base_asset = contract_name.removesuffix("_USDT")
-    # 行情模块会打印更新日志；本脚本按要求只保留最终下单结果。
-    with redirect_stdout(StringIO()):
-        result = price_module.get_monthly_metrics(base_asset)
-        structure = price_module.get_structure(base_asset, 50)
-        final_price = price_module.price(
-            result.performance_1m, structure, result.combined_average,
-        )
-
-    if final_price is None:
-        return None, None
-
-    action = (
-        "Open Short"
-        if str(structure["weak_type"]).lower() == "high"
-        else "Open Long"
-    )
-    return final_price, action
+    final_price, structure, _ = price_module.analyze_details(base_asset, 50)
+    return final_price, _action_from_structure(final_price, structure)
 
 
 def getprice(contract_name=None):
@@ -103,14 +96,17 @@ def getorder_price_round(contract_name=None, session=None):
     return get_contract_info(contract_name, session)["order_price_round"]
 
 
-def size(contract_name=None):
+def size(contract_name=None, *, _analysis=None):
     """计算下单张数；做空返回负整数，做多返回正整数。
 
     没有潜在交易机会（即未取得 FINAL_PRICE）时返回 ``None``。张数向零
     取整，确保实际仓位价值不会超过建议仓位价值。
     """
     contract_name = normalize_contract_name(contract_name) if contract_name else contract()
-    final_price, action = _get_price_and_action(contract_name)
+    if _analysis is not None:
+        final_price, action = _analysis
+    else:
+        final_price, action = _get_price_and_action(contract_name)
     if final_price is None:
         return None
 
@@ -149,6 +145,12 @@ def size(contract_name=None):
             raise ValueError("按下单步长处理后的价格必须大于 0")
         unsigned_size = int(amount_value / (multiplier_value * display_price))
     if unsigned_size == 0:
+        print(
+            f"跳过 {contract_name}: {action} FINAL_PRICE = {display_price:f}，"
+            f"但建议仓位价值 {amount_value} U 小于 1 张合约价值 "
+            f"({multiplier_value * display_price:f} U)，计算张数为 0",
+            file=sys.stderr,
+        )
         return None
 
     order_size = -unsigned_size if action == "Open Short" else unsigned_size
@@ -177,18 +179,61 @@ def main(argv=None):
         nargs="*",
         help="交易品种，例如 BTC ETH；不传参数时使用交互输入",
     )
+    parser.add_argument(
+        "--signals-file",
+        type=Path,
+        default=None,
+        help="可选：将同一次分析的信号报告同步写入指定文件（如 reports/signals.txt）",
+    )
+    parser.add_argument(
+        "-s", "--swing-length",
+        type=int,
+        default=50,
+        help="SMC 摆动高低点周期，默认 50",
+    )
     args = parser.parse_args(argv)
+    if args.swing_length < 1:
+        parser.error("--swing-length 必须大于 0")
 
     contracts = args.contracts or [None]
     failed = False
-    for contract_name in contracts:
+    signals_blocks = []
+    signals_module = None
+    if args.signals_file is not None:
+        from price_monitor.strategy import signals as signals_module
+
+    for raw_contract in contracts:
         try:
-            order_size = size(contract_name)
+            analysis = None
+            if args.signals_file is not None:
+                contract_name = normalize_contract_name(raw_contract) if raw_contract else contract()
+                base_asset = contract_name.removesuffix("_USDT")
+                try:
+                    final_price, structure, report_text = signals_module.analyze_details(
+                        base_asset, args.swing_length,
+                    )
+                    signals_blocks.append(f"===== {base_asset} =====\n{report_text}")
+                except Exception as exc:
+                    failed = True
+                    signals_blocks.append(f"===== {base_asset} =====\n处理失败：{exc}")
+                    print(f"执行失败: {exc}", file=sys.stderr)
+                    continue
+                analysis = (final_price, _action_from_structure(final_price, structure))
+                order_size = size(contract_name, _analysis=analysis)
+            else:
+                order_size = size(raw_contract)
+
             if order_size is None:
                 print("none")
         except (requests.RequestException, RuntimeError, TypeError, ValueError) as exc:
             failed = True
-            print(f"执行失败: {exc}")
+            print(f"执行失败: {exc}", file=sys.stderr)
+
+    if args.signals_file is not None:
+        args.signals_file.parent.mkdir(parents=True, exist_ok=True)
+        content = "\n\n".join(signals_blocks) + ("\n" if signals_blocks else "")
+        args.signals_file.write_text(content, encoding="utf-8")
+
     return 1 if failed else 0
 
 
