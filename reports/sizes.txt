@@ -1,2 +1,13 @@
 
-Timestamp: 1796857574194 
+🚀 ====== Order Alert ======
+✨  contract            : BTC_USDT
+💰  activation_price    : 39669.3 USDT
+📈  side                : Open Long
+📦  amount              : 36 Contracts
+📦  value               : 142.93 U
+🔢  quanto_multiplier   : 0.0001
+🔢  order_price_round   : 0.1
+   ======================
+
+
+Timestamp: 1796870648935 
